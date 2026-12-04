@@ -9,6 +9,7 @@ from time import monotonic
 from typing import TypedDict, final
 
 import riz
+from riz._aoc2026 import ReadFileRequest
 from riz.lex import ColonToken, lex
 
 
@@ -60,13 +61,18 @@ class Session:
             elif event is None or isinstance(event, riz.Yielded):
                 event = computation.advance()
             if isinstance(event, riz.Suspended):
-                if not isinstance(event.request, riz.OutputRequest):
-                    raise RuntimeError("browser shell cannot resolve this suspension")
-                self.event = event
-                self.output_pending = True
-                # Deliver this output before resuming: a later Python callback
-                # may write directly to stdout during the next step.
-                return reply("running", output=event.request.text)
+                match event.request:
+                    case riz.OutputRequest(text):
+                        self.event = event
+                        self.output_pending = True
+                        # Deliver output before resuming into later host effects.
+                        return reply("running", output=text)
+                    case ReadFileRequest():
+                        self.event = computation.resume(riz.Ok(riz.Failure(
+                            riz.String("file reads are unavailable in the browser shell")
+                        )))
+                    case _:
+                        raise RuntimeError("browser shell cannot resolve this suspension")
             elif isinstance(event, riz.Finished):
                 self.stop()
                 if isinstance(event.result, riz.Err):

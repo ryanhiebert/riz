@@ -99,6 +99,13 @@ def test_unknown_suspensions_remain_host_errors():
         _ = session.step()
 
 
+def test_file_reads_report_a_riz_error_in_the_browser_shell():
+    session = Session()
+    assert run(session, 'use.aoc2026.read_file("input.txt")') == (
+        "", 'Err("file reads are unavailable in the browser shell")', False
+    )
+
+
 def test_session_rejects_overlapping_entries():
     session = Session()
     _ = session.start("while True: ()")

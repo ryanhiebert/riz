@@ -78,6 +78,41 @@ def test_script_prints_only_explicit_output(command: list[str], tmp_path: Path):
     assert result.stderr == ""
 
 
+def test_riz_script_reads_utf8_input_with_original_line_endings(tmp_path: Path):
+    _ = (tmp_path / "input.txt").write_bytes("café\r\nsecond\rthird\n".encode("utf-8"))
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    script = scripts / "read.riz"
+    _ = script.write_text(
+        "fn read(path): use.aoc2026.read_file(path)\n"
+        + 'match read("input.txt"):\n'
+        + '\tOk(text): print(if text == "café\\r\\nsecond\\rthird\\n": "preserved" else: "changed")\n'
+        + "\tErr(message): print(message)\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(["riz", str(script)], cwd=tmp_path, capture_output=True, text=True)
+    assert result.returncode == 0
+    assert result.stdout == "preserved\n"
+    assert result.stderr == ""
+
+
+@pytest.mark.parametrize("contents", [None, b"\xff"])
+def test_riz_script_can_match_file_read_errors(contents: bytes | None, tmp_path: Path):
+    if contents is not None:
+        _ = (tmp_path / "input.txt").write_bytes(contents)
+    script = tmp_path / "read.riz"
+    _ = script.write_text(
+        'match use.aoc2026.read_file("input.txt"):\n'
+        + '\tOk(text): print("unexpected success")\n'
+        + '\tErr(message): print("handled read error")\n',
+        encoding="utf-8",
+    )
+    result = subprocess.run(["riz", str(script)], cwd=tmp_path, capture_output=True, text=True)
+    assert result.returncode == 0
+    assert result.stdout == "handled read error\n"
+    assert result.stderr == ""
+
+
 def test_repl_prints_output_and_preserves_value_echo():
     result = subprocess.run(
         ["riz"], input='print("hello")\n2 + 3\nexit\n',

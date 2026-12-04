@@ -238,6 +238,19 @@ integer values. `counts.get(key)` returns `Some(value)` or `None`.
 `counts.with_entry(key, value)` returns a new map with the entry set. Use
 `for entry in counts.entries()` and `(key, value) = entry` to walk the pairs.
 
+`use.aoc2026.read_file(path)` reads a UTF-8 file in the terminal CLI or REPL
+and returns `Ok(String)` or `Err(String)`. Relative paths start at the current
+working directory. The returned string preserves the file's line endings.
+The browser shell returns an `Err` for this operation.
+
+```riz
+match use.aoc2026.read_file("input.txt"):
+	Ok(text):
+		for line in text.lines():
+			print(line)
+	Err(message): print(message)
+```
+
 Run the test suite and static checker with:
 
 ```console
