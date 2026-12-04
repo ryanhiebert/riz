@@ -202,6 +202,17 @@ returning Unit. There is no implicit string conversion. Blank
 files are a successful no-op. Errors go to stderr and produce a nonzero exit
 status. `uv run python -m riz example.riz` works too.
 
+Use `for` to read the lines of a string one at a time.
+
+```riz
+for line in "first\r\nsecond\rthird\n".lines():
+  print(line)
+```
+
+`lines()` recognizes LF, CRLF, and CR. It removes line endings, preserves blank
+lines, and yields any text after the last line ending. Empty input yields zero
+lines. In this prototype, each `for` starts a fresh traversal.
+
 Run the interpreter shell with:
 
 ```console

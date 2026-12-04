@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 import importlib
 from typing import cast, override
 
+from ._iteration import LineIterator, iterate_lines
 from .boolean import Boolean
 from .integer import Integer
 from .check import (
@@ -17,6 +18,7 @@ from .check import (
     ResultType,
     RizType,
     RizTypeError,
+    STRING_LINES_SIGNATURE,
     Type,
 )
 from .parse import (
@@ -31,6 +33,7 @@ from .parse import (
     Divide,
     Equal,
     Expr,
+    ForLoop,
     Function,
     GreaterOrEqual,
     GreaterThan,
@@ -113,7 +116,7 @@ class ModuleValue:
         return f"<module {self.name}>"
 
 
-type Value = Integer | Ratio | Boolean | String | Unit | PythonValue | PythonError | VariantValue[Value] | Product[Value] | Closure | NativeFunction | ModuleValue
+type Value = Integer | Ratio | Boolean | String | Unit | PythonValue | PythonError | VariantValue[Value] | Product[Value] | Closure | NativeFunction | ModuleValue | LineIterator
 type Numeric = Integer | Ratio
 
 
@@ -260,6 +263,21 @@ def evaluate(
                 # The loop has more work after its body even when that body's
                 # block has only one statement, so this is a real checkpoint.
                 yield
+        case ForLoop(name, iterable, body):
+            evaluated = yield from evaluate(iterable, env, functions)
+            if isinstance(evaluated, Err):
+                return evaluated
+            assert isinstance(evaluated.value, LineIterator)
+            outer_names = tuple(variable for variable in env if variable != name)
+            for item in iterate_lines(evaluated.value):
+                frame = dict(env)
+                frame[name] = item
+                ran = yield from evaluate(body, frame, functions)
+                if isinstance(ran, Err):
+                    return ran
+                env.update((variable, frame[variable]) for variable in outer_names)
+                yield
+            return Ok(Unit())
         case Block(statements):
             # Statements run in order, sharing env so a binding is visible to
             # later statements; the block's value is its last statement's.
@@ -398,6 +416,14 @@ def _python_attr_function(owner: PythonValue) -> NativeFunction:
     return NativeFunction("PythonValue.attr", signature, invoke)
 
 
+def _string_lines_function(owner: String) -> NativeFunction:
+    def invoke(arguments: Product[Value]) -> Result[Value]:
+        assert not arguments.items
+        return Ok(LineIterator(owner))
+
+    return NativeFunction("String.lines", STRING_LINES_SIGNATURE, invoke)
+
+
 def _python_integer_function(owner: PythonValue) -> NativeFunction:
     signature = FunctionType(ProductType(()), OptionType(Type.INTEGER))
 
@@ -534,6 +560,8 @@ def _member(owner: Value, name: str) -> Result[Value]:
             return Ok(Integer(owner.numerator))
         if name == "denominator":
             return Ok(Integer(owner.denominator))
+    if isinstance(owner, String) and name == "lines":
+        return Ok(_string_lines_function(owner))
     if isinstance(owner, PythonValue) and name == "attr":
         return Ok(_python_attr_function(owner))
     if isinstance(owner, PythonValue) and name == "integer":

@@ -171,6 +171,13 @@ class WhileLoop:
     body: Expr
 
 
+@dataclass(frozen=True)
+class ForLoop:
+    name: str
+    iterable: Expr
+    body: Expr
+
+
 # A sequence of statements (newline-separated, or an indented body). It runs them
 # in order and evaluates to the last one's value — the top-level program is one.
 @dataclass(frozen=True)
@@ -265,6 +272,7 @@ Expr = (
     | Match
     | Conditional
     | WhileLoop
+    | ForLoop
     | Block
     | Negate
     | Not
@@ -312,6 +320,12 @@ _PREFIX_BP = 7
 _ASSIGN_BP = 0
 
 
+RESERVED_NAMES = frozenset({
+    "True", "False", "None", "Some", "Ok", "Err", "if", "else", "while",
+    "for", "fn", "match", "use",
+})
+
+
 class _Parser:
     def __init__(self, tokens: list[Token]):
         self.tokens: list[Token] = tokens
@@ -322,6 +336,9 @@ class _Parser:
 
     def peek(self) -> Token | None:
         return None if self.at_end() else self.tokens[self.position]
+
+    def after_dedent(self) -> bool:
+        return self.position > 0 and isinstance(self.tokens[self.position - 1], DedentToken)
 
     def expression(self, min_bp: int) -> Result[Expr]:
         if isinstance(self.peek(), LeftBraceToken):
@@ -339,7 +356,7 @@ class _Parser:
         if isinstance(left, Err):
             return left
         node = left.value
-        while (token := self.peek()) is not None:
+        while not self.after_dedent() and (token := self.peek()) is not None:
             if isinstance(token, EqualsToken):
                 if _ASSIGN_BP < min_bp:
                     break
@@ -384,6 +401,8 @@ class _Parser:
                 return self._conditional()
             if token.name == "while":
                 return self._while()
+            if token.name == "for":
+                return self._for()
             if token.name == "fn":
                 return self._function()
             if token.name == "match":
@@ -451,7 +470,7 @@ class _Parser:
         if isinstance(base, Err):
             return base
         node = base.value
-        while True:
+        while not self.after_dedent():
             if isinstance(self.peek(), DotToken):
                 self.position += 1
                 name = self.peek()
@@ -555,6 +574,24 @@ class _Parser:
             return body
         return Ok(WhileLoop(condition.value, body.value))
 
+    def _for(self) -> Result[Expr]:
+        target = self.peek()
+        if not isinstance(target, IdentifierToken) or target.name in RESERVED_NAMES:
+            return Err(RizParseError())
+        self.position += 1
+        keyword = self.peek()
+        if not isinstance(keyword, IdentifierToken) or keyword.name != "in":
+            return Err(RizParseError())
+        self.position += 1
+        iterable = self.expression(0)
+        if isinstance(iterable, Err) or not isinstance(self.peek(), ColonToken):
+            return Err(RizParseError())
+        self.position += 1
+        body = self._body()
+        if isinstance(body, Err):
+            return body
+        return Ok(ForLoop(target.name, iterable.value, body.value))
+
     def _match(self) -> Result[Expr]:
         value = self.expression(0)
         if isinstance(value, Err) or not isinstance(self.peek(), ColonToken):
@@ -632,7 +669,7 @@ class _Parser:
                 self.position += 1  # the separator between statements
             elif self.at_end() or isinstance(self.peek(), DedentToken):
                 break  # this statement-list ends here
-            elif isinstance(self.tokens[self.position - 1], DedentToken):
+            elif self.after_dedent():
                 continue  # the previous statement was a block — no NEWLINE needed
             else:
                 return Err(RizParseError())  # two statements with no separator

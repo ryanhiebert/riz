@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com).
 
+Unreleased
+----------
+
+### Added
+
+- Typed `for` loops over built-in iterators. Use `for line in text.lines()` to
+  traverse a string lazily with LF, CRLF, and CR line endings.
+
 [0.1] - 2026-10-17
 -----------------
 

@@ -6,9 +6,12 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import cast, final
 
+from ._iteration import LineIterator
 from .boolean import Boolean
 from .check import (
     FunctionType,
+    IteratorType,
+    LINE_ITERATOR_TYPE,
     ModuleType,
     OPTION,
     ProductType,
@@ -41,7 +44,7 @@ from .eval import (
 )
 from .integer import Integer
 from .lex import IdentifierToken, lex
-from .parse import RizParseError, parse
+from .parse import RESERVED_NAMES, RizParseError, parse
 from .product import Product
 from .variant import Failure, Nothing, Some, Success, VariantValue
 from .ratio import Ratio
@@ -341,22 +344,6 @@ class Runtime:
                 return event.result
 
 
-_RESERVED_NAMES = {
-    "True",
-    "False",
-    "None",
-    "Some",
-    "Ok",
-    "Err",
-    "if",
-    "else",
-    "while",
-    "fn",
-    "match",
-    "use",
-}
-
-
 def _print(runtime: Runtime, arguments: Product[Value]) -> NativeResult:
     del runtime
     text = arguments.items[0]
@@ -370,7 +357,7 @@ def _is_bindable_name(name: str) -> bool:
         len(tokens) == 1
         and isinstance(tokens[0], IdentifierToken)
         and tokens[0].name == name
-        and name not in _RESERVED_NAMES
+        and name not in RESERVED_NAMES
     )
 
 
@@ -383,6 +370,8 @@ def _type_of(value: Value) -> RizType | None:
         return Type.BOOLEAN
     if isinstance(value, String):
         return Type.STRING
+    if isinstance(value, LineIterator):
+        return LINE_ITERATOR_TYPE
     if isinstance(value, Unit):
         return ProductType(())
     if isinstance(value, PythonValue):
@@ -451,6 +440,8 @@ def _same_public_type(left: RizType, right: RizType) -> bool:
         return len(left.items) == len(right.items) and all(
             _same_public_type(a, b) for a, b in zip(left.items, right.items)
         )
+    if isinstance(left, IteratorType) and isinstance(right, IteratorType):
+        return _same_public_type(left.item, right.item)
     if isinstance(left, ModuleType) and isinstance(right, ModuleType):
         return (
             tuple(name for name, _ in left.members)

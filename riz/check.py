@@ -11,7 +11,7 @@ from enum import Enum, auto
 
 from .parse import (
     Add, And, Bind, Binding, Block, BoolLiteral, Call, Conditional, Divide,
-    Equal, Expr, Function, GreaterOrEqual, GreaterThan, IntLiteral, LessOrEqual,
+    Equal, Expr, ForLoop, Function, GreaterOrEqual, GreaterThan, IntLiteral, LessOrEqual,
     LessThan, Match, Member, Multiply, NamedPattern, Negate, Not, NotEqual, Or,
     Pattern, ProductLiteral, ProductPattern, StringLiteral, Subtract, Use,
     Variable, VariantLiteral, WhileLoop,
@@ -50,6 +50,11 @@ NEVER_RETURNS = _NeverReturns()
 @dataclass(frozen=True)
 class ProductType:
     items: tuple[RizType, ...]
+
+
+@dataclass(frozen=True)
+class IteratorType:
+    item: RizType
 
 
 @dataclass(frozen=True)
@@ -103,7 +108,7 @@ class FunctionType:
     variables: tuple[TypeVariable, ...] = ()
 
 
-type RizType = Type | TypeVariable | ProductType | ModuleType | VariantType | FunctionType | _NeverReturns
+type RizType = Type | TypeVariable | ProductType | IteratorType | ModuleType | VariantType | FunctionType | _NeverReturns
 
 
 @dataclass
@@ -118,6 +123,8 @@ _I, _R, _B, _S, _PV, _PE = (
     Type.PYTHON_VALUE, Type.PYTHON_ERROR,
 )
 _U = ProductType(())
+LINE_ITERATOR_TYPE = IteratorType(_S)
+STRING_LINES_SIGNATURE = FunctionType(_U, LINE_ITERATOR_TYPE)
 _NUMERIC_PAIRS = ((_I, _I), (_I, _R), (_R, _I), (_R, _R))
 
 
@@ -140,6 +147,7 @@ _SIGNATURES: dict[str, tuple[tuple[RizType, ...], ...]] = {
     "and_or": ((_B, _B, _B), (_I, _I, _I)),
     "member:numerator": ((_R, _I),),
     "member:denominator": ((_R, _I),),
+    "member:lines": ((_S, STRING_LINES_SIGNATURE),),
     "member:attr": (
         (_PV, FunctionType(ProductType((_S,)), ResultType(_PV, _PE))),
     ),
@@ -391,16 +399,15 @@ def _check(node: Expr, env: dict[str, RizType], state: _State) -> Result[RizType
                 return condition_type
             if not _unify(condition_type.value, _B, state):
                 return Err(RizTypeError())
-            trial = dict(env)
-            checked_body = _check(body, trial, state)
-            if isinstance(checked_body, Err):
-                return checked_body
-            for variable in list(env):
-                joined = _join_types(env[variable], trial[variable], state)
-                if joined is None:
-                    return Err(RizTypeError())
-                env[variable] = joined
-            return Ok(_U)
+            return _check_loop_body(body, env, state)
+        case ForLoop(name, iterable, body):
+            iterable_type = _check(iterable, env, state)
+            if isinstance(iterable_type, Err):
+                return iterable_type
+            item = TypeVariable()
+            if not _unify(iterable_type.value, IteratorType(item), state):
+                return Err(RizTypeError())
+            return _check_loop_body(body, env, state, (name, _resolve(item, state)))
         case Block(statements):
             result = _check(statements[0], env, state)
             for statement in statements[1:]:
@@ -429,6 +436,33 @@ def _check(node: Expr, env: dict[str, RizType], state: _State) -> Result[RizType
         case Equal(left, right) | NotEqual(left, right): return _binary_constraint("equal", left, right, env, state)
         case Not(operand): return _constrain("not", (_check(operand, env, state),), state)
         case And(left, right) | Or(left, right): return _binary_constraint("and_or", left, right, env, state)
+
+
+def _check_loop_body(
+    body: Expr,
+    env: dict[str, RizType],
+    state: _State,
+    binding: tuple[str, RizType] | None = None,
+) -> Result[RizType]:
+    trial = dict(env)
+    if binding is not None:
+        name, value = binding
+        trial[name] = value
+    checked = _check(body, trial, state)
+    if isinstance(checked, Err):
+        return checked
+    for variable, original in env.items():
+        if binding is not None:
+            # Each iteration is checked against the same outer types, and the
+            # loop can be empty. Rebinding must preserve those types.
+            if variable != binding[0] and not _unify(original, trial[variable], state):
+                return Err(RizTypeError())
+            continue
+        joined = _join_types(original, trial[variable], state)
+        if joined is None:
+            return Err(RizTypeError())
+        env[variable] = joined
+    return Ok(_U)
 
 
 def _binary_constraint(operation: str, left: Expr, right: Expr, env: dict[str, RizType], state: _State) -> Result[RizType]:
@@ -505,6 +539,8 @@ def _resolve(value: RizType, state: _State) -> RizType:
         return resolved
     if isinstance(value, ProductType):
         return ProductType(tuple(_resolve(item, state) for item in value.items))
+    if isinstance(value, IteratorType):
+        return IteratorType(_resolve(value.item, state))
     if isinstance(value, ModuleType):
         return ModuleType(tuple((name, _resolve(item, state)) for name, item in value.members))
     if isinstance(value, VariantType):
@@ -528,6 +564,8 @@ def _occurs(variable: TypeVariable, value: RizType, state: _State) -> bool:
     if value is variable: return True
     if isinstance(value, ProductType):
         return any(_occurs(variable, item, state) for item in value.items)
+    if isinstance(value, IteratorType):
+        return _occurs(variable, value.item, state)
     if isinstance(value, ModuleType):
         return any(_occurs(variable, item, state) for _, item in value.members)
     if isinstance(value, VariantType):
@@ -555,6 +593,8 @@ def _unify(left: RizType, right: RizType, state: _State) -> bool:
         )
     if isinstance(left, ProductType) and isinstance(right, ProductType):
         return len(left.items) == len(right.items) and all(_unify(a, b, state) for a, b in zip(left.items, right.items))
+    if isinstance(left, IteratorType) and isinstance(right, IteratorType):
+        return _unify(left.item, right.item, state)
     if isinstance(left, ModuleType) and isinstance(right, ModuleType):
         return (
             tuple(name for name, _ in left.members) == tuple(name for name, _ in right.members)
@@ -607,6 +647,8 @@ def _same_type(left: RizType, right: RizType) -> bool:
         return len(left.items) == len(right.items) and all(
             _same_type(a, b) for a, b in zip(left.items, right.items)
         )
+    if isinstance(left, IteratorType) and isinstance(right, IteratorType):
+        return _same_type(left.item, right.item)
     if isinstance(left, ModuleType) and isinstance(right, ModuleType):
         return (
             tuple(name for name, _ in left.members) == tuple(name for name, _ in right.members)
@@ -662,6 +704,8 @@ def _collect_variables(value: RizType, found: list[TypeVariable]) -> None:
         if value not in found: found.append(value)
     elif isinstance(value, ProductType):
         for item in value.items: _collect_variables(item, found)
+    elif isinstance(value, IteratorType):
+        _collect_variables(value.item, found)
     elif isinstance(value, ModuleType):
         for _, item in value.members: _collect_variables(item, found)
     elif isinstance(value, VariantType):
@@ -689,6 +733,8 @@ def _variables_in(values: tuple[RizType, ...], constraints: tuple[Constraint, ..
 def _replace(value: RizType, replacements: dict[TypeVariable, TypeVariable]) -> RizType:
     if isinstance(value, TypeVariable): return replacements.get(value, value)
     if isinstance(value, ProductType): return ProductType(tuple(_replace(item, replacements) for item in value.items))
+    if isinstance(value, IteratorType):
+        return IteratorType(_replace(value.item, replacements))
     if isinstance(value, ModuleType):
         return ModuleType(tuple((name, _replace(item, replacements)) for name, item in value.members))
     if isinstance(value, VariantType):
