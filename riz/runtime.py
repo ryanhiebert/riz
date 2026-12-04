@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import cast, final
 
+from ._aoc2026 import INTERFACE as AOC2026_INTERFACE, load as load_aoc2026
 from ._iteration import LineIterator
 from .boolean import Boolean
 from .check import (
@@ -170,6 +171,8 @@ class Runtime:
             lambda runtime: Ok({"import": python_import_function()}),
         )
         assert isinstance(registered, Ok)
+        registered_aoc2026 = self.register_module("aoc2026", AOC2026_INTERFACE, load_aoc2026)
+        assert isinstance(registered_aoc2026, Ok)
 
     def register_module(
         self,

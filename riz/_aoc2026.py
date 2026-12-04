@@ -1,0 +1,42 @@
+"""Temporary built-in operations for experimenting during Advent of Code 2026."""
+
+from collections.abc import Mapping
+from typing import cast
+
+from .check import FunctionType, ModuleType, ProductType, ResultType, Type
+from .eval import NativeFunction, Value
+from .integer import Integer
+from .product import Product
+from .result import Ok, Result
+from .string import String
+from .variant import Failure, Success
+
+
+_PARSE_INTEGER = FunctionType(
+    ProductType((Type.STRING,)), ResultType(Type.INTEGER, Type.STRING)
+)
+INTERFACE = ModuleType((("parse_integer", _PARSE_INTEGER),))
+
+
+def load(_: object) -> Result[Mapping[str, Value]]:
+    return Ok({
+        "parse_integer": NativeFunction("aoc2026.parse_integer", _PARSE_INTEGER, _parse_integer)
+    })
+
+
+def _parse_integer(arguments: Product[Value]) -> Result[Value]:
+    (source,) = arguments.items
+    assert isinstance(source, String)
+    text = source.value
+    digits = text[1:] if text.startswith(("+", "-")) else text
+    if not digits.isdecimal():
+        return Ok(Failure(String("expected a decimal integer")))
+
+    # Parse short chunks to keep exact integers independent of Python's digit limit.
+    chunk_size = 256
+    value = 0
+    for start in range(0, len(digits), chunk_size):
+        chunk = digits[start : start + chunk_size]
+        scale = cast(int, 10 ** len(chunk))
+        value = value * scale + int(chunk)
+    return Ok(Success(Integer(-value if text.startswith("-") else value)))

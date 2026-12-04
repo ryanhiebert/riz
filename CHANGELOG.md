@@ -12,6 +12,8 @@ Unreleased
 
 - Typed `for` loops over built-in iterators. Use `for line in text.lines()` to
   traverse a string lazily with LF, CRLF, and CR line endings.
+- A temporary built-in `use.aoc2026` module with `parse_integer` for Advent of
+  Code experiments.
 
 ### Changed
 

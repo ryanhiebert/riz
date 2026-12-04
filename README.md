@@ -222,6 +222,17 @@ Run the interpreter shell with:
 uv run riz
 ```
 
+The built-in `use.aoc2026` module contains temporary APIs for Advent of Code
+2026. Its exports may change or be removed as permanent APIs take shape.
+
+```riz
+use.aoc2026.parse_integer("-42")
+```
+
+`parse_integer` returns `Ok(Integer)` or `Err(String)`. It accepts an optional
+`+` or `-` followed by Unicode decimal digits. Surrounding whitespace is
+invalid input.
+
 Run the test suite and static checker with:
 
 ```console
