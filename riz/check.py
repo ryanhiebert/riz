@@ -57,6 +57,13 @@ class IteratorType:
     item: RizType
 
 
+@dataclass(frozen=True, eq=False)
+class _IntMapType: ...
+
+
+INT_MAP_TYPE = _IntMapType()
+
+
 @dataclass(frozen=True)
 class ModuleType:
     """A module's statically known exported interface."""
@@ -108,7 +115,10 @@ class FunctionType:
     variables: tuple[TypeVariable, ...] = ()
 
 
-type RizType = Type | TypeVariable | ProductType | IteratorType | ModuleType | VariantType | FunctionType | _NeverReturns
+type RizType = (
+    Type | TypeVariable | ProductType | IteratorType | ModuleType | VariantType
+    | FunctionType | _IntMapType | _NeverReturns
+)
 
 
 @dataclass
@@ -125,6 +135,10 @@ _I, _R, _B, _S, _PV, _PE = (
 _U = ProductType(())
 LINE_ITERATOR_TYPE = IteratorType(_S)
 STRING_LINES_SIGNATURE = FunctionType(_U, LINE_ITERATOR_TYPE)
+INT_MAP_GET_SIGNATURE = FunctionType(ProductType((_I,)), OptionType(_I))
+INT_MAP_WITH_ENTRY_SIGNATURE = FunctionType(ProductType((_I, _I)), INT_MAP_TYPE)
+MAP_ENTRIES_ITERATOR_TYPE = IteratorType(ProductType((_I, _I)))
+INT_MAP_ENTRIES_SIGNATURE = FunctionType(_U, MAP_ENTRIES_ITERATOR_TYPE)
 _NUMERIC_PAIRS = ((_I, _I), (_I, _R), (_R, _I), (_R, _R))
 
 
@@ -148,6 +162,9 @@ _SIGNATURES: dict[str, tuple[tuple[RizType, ...], ...]] = {
     "member:numerator": ((_R, _I),),
     "member:denominator": ((_R, _I),),
     "member:lines": ((_S, STRING_LINES_SIGNATURE),),
+    "member:get": ((INT_MAP_TYPE, INT_MAP_GET_SIGNATURE),),
+    "member:with_entry": ((INT_MAP_TYPE, INT_MAP_WITH_ENTRY_SIGNATURE),),
+    "member:entries": ((INT_MAP_TYPE, INT_MAP_ENTRIES_SIGNATURE),),
     "member:attr": (
         (_PV, FunctionType(ProductType((_S,)), ResultType(_PV, _PE))),
     ),

@@ -7,12 +7,15 @@ from dataclasses import dataclass
 from typing import cast, final
 
 from ._aoc2026 import INTERFACE as AOC2026_INTERFACE, load as load_aoc2026
-from ._iteration import LineIterator
+from ._int_map import IntMap
+from ._iteration import IteratorValue
 from .boolean import Boolean
 from .check import (
     FunctionType,
+    INT_MAP_TYPE,
     IteratorType,
     LINE_ITERATOR_TYPE,
+    MAP_ENTRIES_ITERATOR_TYPE,
     ModuleType,
     OPTION,
     ProductType,
@@ -171,8 +174,7 @@ class Runtime:
             lambda runtime: Ok({"import": python_import_function()}),
         )
         assert isinstance(registered, Ok)
-        registered_aoc2026 = self.register_module("aoc2026", AOC2026_INTERFACE, load_aoc2026)
-        assert isinstance(registered_aoc2026, Ok)
+        self._register_module("aoc2026", AOC2026_INTERFACE, load_aoc2026)
 
     def register_module(
         self,
@@ -183,9 +185,17 @@ class Runtime:
         """Register one typed root module with a lazy, cached loader."""
         if not _is_bindable_name(name) or not _is_module_interface(interface):
             return Err(RizTypeError())
+        self._register_module(name, interface, lambda: loader(self))
+        return Ok(Unit())
 
+    def _register_module(
+        self,
+        name: str,
+        interface: ModuleType,
+        loader: Callable[[], Result[Mapping[str, Value]]],
+    ) -> None:
         def load() -> Result[Mapping[str, Value]]:
-            result = loader(self)
+            result = loader()
             if isinstance(result, Err):
                 return result
             expected = dict(interface.members)
@@ -198,7 +208,6 @@ class Runtime:
 
         self._modules[name] = ModuleValue(name, interface, load)
         self._refresh_module_root()
-        return Ok(Unit())
 
     def _module_root(self) -> ModuleValue:
         interface = ModuleType(
@@ -373,8 +382,12 @@ def _type_of(value: Value) -> RizType | None:
         return Type.BOOLEAN
     if isinstance(value, String):
         return Type.STRING
-    if isinstance(value, LineIterator):
-        return LINE_ITERATOR_TYPE
+    if isinstance(value, IntMap):
+        return INT_MAP_TYPE
+    if isinstance(value, IteratorValue):
+        return (
+            LINE_ITERATOR_TYPE if isinstance(value.source, String) else MAP_ENTRIES_ITERATOR_TYPE
+        )
     if isinstance(value, Unit):
         return ProductType(())
     if isinstance(value, PythonValue):

@@ -233,6 +233,11 @@ use.aoc2026.parse_integer("-42")
 `+` or `-` followed by Unicode decimal digits. Surrounding whitespace is
 invalid input.
 
+`use.aoc2026.int_map()` creates an empty immutable map of integer keys to
+integer values. `counts.get(key)` returns `Some(value)` or `None`.
+`counts.with_entry(key, value)` returns a new map with the entry set. Use
+`for entry in counts.entries()` and `(key, value) = entry` to walk the pairs.
+
 Run the test suite and static checker with:
 
 ```console

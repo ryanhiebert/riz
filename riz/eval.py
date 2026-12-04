@@ -7,11 +7,15 @@ from dataclasses import dataclass, field
 import importlib
 from typing import cast, override
 
-from ._iteration import LineIterator, iterate_lines
+from ._int_map import IntMap
+from ._iteration import IteratorValue, iterate
 from .boolean import Boolean
 from .integer import Integer
 from .check import (
     FunctionType,
+    INT_MAP_ENTRIES_SIGNATURE,
+    INT_MAP_GET_SIGNATURE,
+    INT_MAP_WITH_ENTRY_SIGNATURE,
     ModuleType,
     OptionType,
     ProductType,
@@ -116,7 +120,11 @@ class ModuleValue:
         return f"<module {self.name}>"
 
 
-type Value = Integer | Ratio | Boolean | String | Unit | PythonValue | PythonError | VariantValue[Value] | Product[Value] | Closure | NativeFunction | ModuleValue | LineIterator
+type Value = (
+    Integer | Ratio | Boolean | String | Unit | PythonValue | PythonError
+    | VariantValue[Value] | Product[Value] | Closure | NativeFunction | ModuleValue
+    | IntMap | IteratorValue
+)
 type Numeric = Integer | Ratio
 
 
@@ -267,9 +275,9 @@ def evaluate(
             evaluated = yield from evaluate(iterable, env, functions)
             if isinstance(evaluated, Err):
                 return evaluated
-            assert isinstance(evaluated.value, LineIterator)
+            assert isinstance(evaluated.value, IteratorValue)
             outer_names = tuple(variable for variable in env if variable != name)
-            for item in iterate_lines(evaluated.value):
+            for item in iterate(evaluated.value):
                 frame = dict(env)
                 frame[name] = item
                 ran = yield from evaluate(body, frame, functions)
@@ -416,12 +424,33 @@ def _python_attr_function(owner: PythonValue) -> NativeFunction:
     return NativeFunction("PythonValue.attr", signature, invoke)
 
 
-def _string_lines_function(owner: String) -> NativeFunction:
+def _iterator_function(
+    owner: String | IntMap, name: str, signature: FunctionType
+) -> NativeFunction:
     def invoke(arguments: Product[Value]) -> Result[Value]:
         assert not arguments.items
-        return Ok(LineIterator(owner))
+        return Ok(IteratorValue(owner))
 
-    return NativeFunction("String.lines", STRING_LINES_SIGNATURE, invoke)
+    return NativeFunction(name, signature, invoke)
+
+
+def _int_map_get_function(owner: IntMap) -> NativeFunction:
+    def invoke(arguments: Product[Value]) -> Result[Value]:
+        (key,) = arguments.items
+        assert isinstance(key, Integer)
+        value = owner.get(key)
+        return Ok(Nothing() if value is None else Some(value))
+
+    return NativeFunction("IntMap.get", INT_MAP_GET_SIGNATURE, invoke)
+
+
+def _int_map_with_entry_function(owner: IntMap) -> NativeFunction:
+    def invoke(arguments: Product[Value]) -> Result[Value]:
+        key, value = arguments.items
+        assert isinstance(key, Integer) and isinstance(value, Integer)
+        return Ok(owner.with_entry(key, value))
+
+    return NativeFunction("IntMap.with_entry", INT_MAP_WITH_ENTRY_SIGNATURE, invoke)
 
 
 def _python_integer_function(owner: PythonValue) -> NativeFunction:
@@ -561,7 +590,14 @@ def _member(owner: Value, name: str) -> Result[Value]:
         if name == "denominator":
             return Ok(Integer(owner.denominator))
     if isinstance(owner, String) and name == "lines":
-        return Ok(_string_lines_function(owner))
+        return Ok(_iterator_function(owner, "String.lines", STRING_LINES_SIGNATURE))
+    if isinstance(owner, IntMap):
+        if name == "get":
+            return Ok(_int_map_get_function(owner))
+        if name == "with_entry":
+            return Ok(_int_map_with_entry_function(owner))
+        if name == "entries":
+            return Ok(_iterator_function(owner, "IntMap.entries", INT_MAP_ENTRIES_SIGNATURE))
     if isinstance(owner, PythonValue) and name == "attr":
         return Ok(_python_attr_function(owner))
     if isinstance(owner, PythonValue) and name == "integer":

@@ -3,7 +3,8 @@
 from collections.abc import Mapping
 from typing import cast
 
-from .check import FunctionType, ModuleType, ProductType, ResultType, Type
+from ._int_map import IntMap
+from .check import FunctionType, INT_MAP_TYPE, ModuleType, ProductType, ResultType, Type
 from .eval import NativeFunction, Value
 from .integer import Integer
 from .product import Product
@@ -15,13 +16,20 @@ from .variant import Failure, Success
 _PARSE_INTEGER = FunctionType(
     ProductType((Type.STRING,)), ResultType(Type.INTEGER, Type.STRING)
 )
-INTERFACE = ModuleType((("parse_integer", _PARSE_INTEGER),))
+_INT_MAP = FunctionType(ProductType(()), INT_MAP_TYPE)
+INTERFACE = ModuleType((("parse_integer", _PARSE_INTEGER), ("int_map", _INT_MAP)))
 
 
-def load(_: object) -> Result[Mapping[str, Value]]:
+def load() -> Result[Mapping[str, Value]]:
     return Ok({
-        "parse_integer": NativeFunction("aoc2026.parse_integer", _PARSE_INTEGER, _parse_integer)
+        "parse_integer": NativeFunction("aoc2026.parse_integer", _PARSE_INTEGER, _parse_integer),
+        "int_map": NativeFunction("aoc2026.int_map", _INT_MAP, _int_map),
     })
+
+
+def _int_map(arguments: Product[Value]) -> Result[Value]:
+    assert not arguments.items
+    return Ok(IntMap())
 
 
 def _parse_integer(arguments: Product[Value]) -> Result[Value]:
