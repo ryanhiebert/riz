@@ -22,13 +22,14 @@ Pyodide and micropip from jsDelivr.
 
 Use Enter for ordinary entries. A line ending in a block opener starts a
 multiline entry; finish with a blank line. Ctrl/Command Enter or Run submits the
-entire entry immediately. Tab inserts two spaces. Arrow keys, Home/End,
-Backspace/Delete, and Ctrl+A/E/U/K edit input. Up at the first line recalls
-history, Down at the last line returns toward the draft. Pasting inserts text
-without executing it. Example buttons fill the prompt without running it.
+entire entry immediately. Tab inserts a literal tab and displays it as two
+spaces. Arrow keys, Home/End, Backspace/Delete, and Ctrl+A/E/U/K edit input. Up
+at the first line recalls history, Down at the last line returns toward the
+draft. Pasting inserts text without executing it. Example buttons fill the
+prompt without running it.
 
 Ctrl+C abandons input, or requests Stop while execution is running. Selecting
-text and using the platform copy shortcut copies the selection instead.
+text and using the platform copy shortcut copies the displayed selection.
 Reset clears runtime bindings and restarts the worker. Input history remains
 available for rerunning entries after a reset.
 
@@ -68,7 +69,8 @@ SITE_BASE_PATH=/riz/ npm run test:browser
 For manual QA, try:
 
 - `5 / 2`, then `x = 5 / 2`, then `x + x`: exact results and persistent bindings.
-- Enter `fn half(n):`, then `  n / 2`, then a blank line; run `half(5)`.
+- Enter `fn half(n):`, then press Tab and type `n / 2`. Submit with a blank line
+  and run `half(5)`.
 - Paste a function and a call together; nothing executes until Run.
 - `print("héllo 🐍")`: Unicode output, exactly one newline, silent Unit result.
 - `True + 1` and `1 / 0`, then `2 + 3`: errors leave the shell usable.

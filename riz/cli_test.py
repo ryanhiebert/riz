@@ -10,7 +10,7 @@ import pytest
 @pytest.mark.parametrize("command", [["riz"], [sys.executable, "-m", "riz"]])
 def test_script_entry_points(command: list[str], tmp_path: Path):
     script = tmp_path / "example.riz"
-    _ = script.write_text("fn half(n): n / 2\nhalf(5)\n", encoding="utf-8")
+    _ = script.write_text("fn half(n):\n\tn / 2\nhalf(5)\n", encoding="utf-8")
     result = subprocess.run([*command, str(script)], capture_output=True, text=True)
     assert result.returncode == 0
     assert result.stdout == ""
@@ -21,6 +21,7 @@ def test_script_entry_points(command: list[str], tmp_path: Path):
     ("source", "error"),
     [
         ("1 +", "RizParseError"),
+        ("fn half(n):\n  n / 2", "RizParseError"),
         ("True + 1", "RizTypeError"),
         ("1 / 0", "RizDivisionByZeroError"),
     ],

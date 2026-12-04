@@ -22,7 +22,7 @@ from .parse import RizParseError
 def test_for_over_lines_resumes_through_every_item(text: str, lines: list[str]):
     runtime = riz.Runtime()
     assert runtime.define("input", riz.String(text)) == riz.Ok(riz.Unit())
-    started = runtime.start('for line in input.lines():\n  print(line)')
+    started = runtime.start('for line in input.lines():\n\tprint(line)')
     assert isinstance(started, riz.Ok)
 
     computation = started.value
@@ -36,10 +36,10 @@ def test_host_calls_a_riz_line_counter_with_definition_site_inference():
     runtime = riz.Runtime()
     assert runtime.evaluate(
         "fn count_lines(input):\n"
-        + "  count = 0\n"
-        + "  for line in input.lines():\n"
-        + '    count = count + if line == "": 0 else: 1\n'
-        + "  count"
+        + "\tcount = 0\n"
+        + "\tfor line in input.lines():\n"
+        + '\t\tcount = count + if line == "": 0 else: 1\n'
+        + "\tcount"
     ) == riz.Ok(riz.Unit())
     counter = runtime.lookup("count_lines")
     assert isinstance(counter, riz.Ok)
@@ -56,9 +56,9 @@ def test_iterator_values_round_trip_through_the_host_without_native_iteration():
     assert runtime.evaluate(
         "fn lines(input): input.lines()\n"
         + "fn count(items):\n"
-        + "  count = 0\n"
-        + "  for line in items: count = count + 1\n"
-        + "  count"
+        + "\tcount = 0\n"
+        + "\tfor line in items: count = count + 1\n"
+        + "\tcount"
     ) == riz.Ok(riz.Unit())
     maker, counter = runtime.lookup("lines"), runtime.lookup("count")
     assert isinstance(maker, riz.Ok) and isinstance(counter, riz.Ok)
@@ -96,8 +96,8 @@ def test_for_evaluates_its_source_once_and_preserves_outer_bindings():
         "line = 42\n"
         + "count = 0\n"
         + "for line in get_input().lines():\n"
-        + "  local = line\n"
-        + "  count = count + 1\n"
+        + "\tlocal = line\n"
+        + "\tcount = count + 1\n"
         + "(line, count)"
     ) == riz.Ok(riz.Product((riz.Integer(42), riz.Integer(2))))
     assert calls == 1

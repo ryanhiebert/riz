@@ -158,16 +158,15 @@ Token = (
 def lex(source: str) -> list[Token]:
     """Lex Riz source into tokens, including layout (NEWLINE/INDENT/DEDENT).
 
-    Indentation is by **spaces**, Python-style: any deeper indentation opens one
-    block — the amount is free but must be consistent, so a dedent has to land on
-    an enclosing level. A tab anywhere is an error — riz uses spaces, never tabs.
+    Leading tabs determine block indentation. A deeper indent opens one block,
+    and a dedent must land on an enclosing level. Leading spaces on nonblank
+    block lines are invalid. A blank line may contain spaces and tabs.
 
     Column 0 is level 0, so a line that starts indented at the top is an
     "unexpected indent" — a stray INDENT the parser rejects. Newlines and
-    indentation are suppressed inside parentheses (line continuation). A NEWLINE
-    separates logical lines; there is no trailing NEWLINE, and DEDENTs close open
-    blocks at end of input — so an unindented single line tokenizes exactly as it
-    did before layout.
+    indentation are suppressed inside parentheses (line continuation), where
+    leading spaces and tabs are ignored. A NEWLINE separates logical lines;
+    there is no trailing NEWLINE, and DEDENTs close open blocks at end of input.
     """
     tokens: list[Token] = []
     position = 0
@@ -177,21 +176,22 @@ def lex(source: str) -> list[Token]:
     at_line_start = True
 
     while position < length:
-        if at_line_start and paren_depth == 0:
-            indent = 0
-            while position < length and source[position] == " ":
-                indent += 1
+        if at_line_start:
+            start = position
+            while position < length and source[position] in " \t":
                 position += 1
             if position >= length:
                 break  # only trailing whitespace remained
             if source[position] == "\n":
                 position += 1  # blank line: no tokens, indentation irrelevant
                 continue
-            if source[position] == "\t":
-                tokens.append(UnknownToken("\t"))  # indentation is spaces-only
-                position += 1
-                at_line_start = False
+            at_line_start = False
+            if paren_depth > 0:
                 continue
+            if " " in source[start:position]:
+                tokens.append(UnknownToken(" "))
+                continue
+            indent = position - start
             if indent > indent_stack[-1]:
                 indent_stack.append(indent)  # any deeper indentation opens a block
                 tokens.append(IndentToken())
@@ -200,15 +200,14 @@ def lex(source: str) -> list[Token]:
                     _ = indent_stack.pop()
                     tokens.append(DedentToken())
                 if indent != indent_stack[-1]:
-                    tokens.append(UnknownToken(" "))  # dedent matches no outer level
-            at_line_start = False
+                    tokens.append(UnknownToken("\t"))  # dedent matches no outer level
             continue
 
         char = source[position]
         if char == "\n":
             if paren_depth == 0:
                 tokens.append(NewlineToken())
-                at_line_start = True
+            at_line_start = True
             position += 1
         elif char == " ":
             position += 1  # a space within a line is insignificant (tabs error)
@@ -365,7 +364,7 @@ def test_malformed_strings_are_unknown_tokens():
 def test_leading_indent_at_top_level_is_an_unexpected_indent():
     # Column 0 is level 0, so a top-level line that starts indented produces a
     # stray INDENT (which the parser rejects).
-    assert lex("  1 + 2") == [
+    assert lex("\t1 + 2") == [
         IndentToken(),
         IntegerToken(1),
         PlusToken(),
@@ -386,7 +385,7 @@ def test_newline_separates_top_level_lines():
 
 
 def test_blank_lines_are_skipped():
-    assert lex("a\n\n\nb") == [
+    assert lex("a\n \t\n\nb") == [
         IdentifierToken("a"),
         NewlineToken(),
         IdentifierToken("b"),
@@ -394,7 +393,7 @@ def test_blank_lines_are_skipped():
 
 
 def test_indentation_emits_indent_then_dedent():
-    assert lex("if c:\n  a\n  b") == [
+    assert lex("if c:\n\ta\n\tb") == [
         IdentifierToken("if"),
         IdentifierToken("c"),
         ColonToken(),
@@ -408,7 +407,7 @@ def test_indentation_emits_indent_then_dedent():
 
 
 def test_dedent_back_to_baseline():
-    assert lex("if c:\n  a\nb") == [
+    assert lex("if c:\n\ta\nb") == [
         IdentifierToken("if"),
         IdentifierToken("c"),
         ColonToken(),
@@ -422,7 +421,7 @@ def test_dedent_back_to_baseline():
 
 
 def test_nested_indentation_closes_with_two_dedents():
-    assert lex("a:\n  b:\n    c") == [
+    assert lex("a:\n\tb:\n\t\tc") == [
         IdentifierToken("a"),
         ColonToken(),
         NewlineToken(),
@@ -440,25 +439,25 @@ def test_nested_indentation_closes_with_two_dedents():
 def test_newlines_suppressed_inside_parentheses():
     # A newline (and the continuation line's indentation) inside parens is line
     # continuation, not a statement separator.
-    assert lex("(a +\n b)") == [
-        LeftParenthesisToken(),
-        IdentifierToken("a"),
-        PlusToken(),
-        IdentifierToken("b"),
-        RightParenthesisToken(),
-    ]
+    for indent in (" ", "\t"):
+        assert lex(f"(a +\n{indent}b)") == [
+            LeftParenthesisToken(),
+            IdentifierToken("a"),
+            PlusToken(),
+            IdentifierToken("b"),
+            RightParenthesisToken(),
+        ]
 
 
-def test_tab_in_indentation_is_an_error():
-    assert UnknownToken("\t") in lex("\ta")
+def test_space_in_block_indentation_is_an_error():
+    for indent in ("  ", " \t", "\t "):
+        assert UnknownToken(" ") in lex(f"if c:\n{indent}a")
 
 
 def test_tab_within_a_line_is_an_error():
-    # Tabs aren't insignificant whitespace either — riz uses spaces, never tabs.
     assert UnknownToken("\t") in lex("a\t+ b")
 
 
 def test_inconsistent_dedent_is_an_error():
-    # A dedent must return to an enclosing indentation level; 2 spaces matches
-    # neither the body's 4 nor the baseline 0.
-    assert UnknownToken(" ") in lex("if c:\n    a\n  b")
+    # One tab matches neither the body's two tabs nor the baseline.
+    assert UnknownToken("\t") in lex("if c:\n\t\ta\n\tb")

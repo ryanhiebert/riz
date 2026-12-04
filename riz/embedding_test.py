@@ -9,7 +9,7 @@ def test_resumed_output_failure_propagates_through_nested_calls():
     runtime = riz.Runtime()
     started = runtime.start(
         'before = 1\nfn inner(): print("hello")\n'
-        + 'fn outer():\n  inner()\n  print("unreachable")\nouter()'
+        + 'fn outer():\n\tinner()\n\tprint("unreachable")\nouter()'
     )
     assert isinstance(started, riz.Ok)
     computation = started.value
@@ -103,10 +103,10 @@ def test_native_function_can_suspend_and_resume_through_nested_riz_calls():
     )
     source = (
         "fn inner():\n"
-        + '  value = wait_for_value("answer")\n'
-        + "  value + 1\n"
+        + '\tvalue = wait_for_value("answer")\n'
+        + "\tvalue + 1\n"
         + "fn outer():\n"
-        + "  inner() + 1\n"
+        + "\tinner() + 1\n"
         + "outer()"
     )
     started = runtime.start(source)
@@ -182,11 +182,11 @@ def test_host_can_expose_an_existing_python_object():
     assert runtime.define("robot", riz.PythonValue(robot)) == riz.Ok(riz.Unit())
     source = (
         'match robot.attr("move"):\n'
-        "  Ok(move):\n"
-        "    match move(10):\n"
-        "      Ok(result): result.unit()\n"
-        "      Err(error): None\n"
-        "  Err(error): None"
+        "\tOk(move):\n"
+        "\t\tmatch move(10):\n"
+        "\t\t\tOk(result): result.unit()\n"
+        "\t\t\tErr(error): None\n"
+        "\tErr(error): None"
     )
     assert runtime.evaluate(source) == riz.Ok(riz.Some(riz.Unit()))
     assert robot.position == 10
@@ -320,7 +320,7 @@ def test_host_call_works_for_native_functions_and_rejects_nonfunctions():
 
 def test_nested_closures_retain_their_inferred_types_for_host_calls():
     runtime = riz.Runtime()
-    source = "fn make_adder(x):\n  fn add(y): x + y\n  add"
+    source = "fn make_adder(x):\n\tfn add(y): x + y\n\tadd"
     assert runtime.evaluate(source) == riz.Ok(riz.Unit())
     maker = runtime.lookup("make_adder")
     assert isinstance(maker, riz.Ok)
@@ -356,7 +356,7 @@ def test_module_use_is_lexically_scoped():
     assert runtime.register_module(
         "tools", interface, lambda runtime: riz.Ok({"answer": riz.Integer(42)})
     ) == riz.Ok(riz.Unit())
-    source = "fn get_answer():\n  {answer} = use.tools\n  answer"
+    source = "fn get_answer():\n\t{answer} = use.tools\n\tanswer"
     assert runtime.evaluate(source) == riz.Ok(riz.Unit())
     assert runtime.evaluate("get_answer()") == riz.Ok(riz.Integer(42))
     assert isinstance(runtime.lookup("answer"), riz.Err)

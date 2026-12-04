@@ -190,10 +190,13 @@ uv run riz example.riz
 For example, save this as `example.riz`:
 
 ```riz
-fn half(n): n / 2
+fn half(n):
+	n / 2
 print("Hello from Riz!")
 half(5)
 ```
+
+Indent blocks with literal tabs.
 
 The script runs as one complete program in a fresh runtime. Its final value is
 discarded; only explicit `print` calls produce output. `print(text)` is an
@@ -206,7 +209,7 @@ Use `for` to read the lines of a string one at a time.
 
 ```riz
 for line in "first\r\nsecond\rthird\n".lines():
-  print(line)
+	print(line)
 ```
 
 `lines()` recognizes LF, CRLF, and CR. It removes line endings, preserves blank

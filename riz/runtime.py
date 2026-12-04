@@ -516,8 +516,8 @@ def test_computation_yields_between_nested_function_statements():
     runtime = Runtime()
     started = runtime.start(
         "fn inner(value):\n"
-        + "  next = value + 1\n"
-        + "  next + 1\n"
+        + "\tnext = value + 1\n"
+        + "\tnext + 1\n"
         + "inner(40)"
     )
     assert isinstance(started, Ok)
@@ -530,7 +530,7 @@ def test_computation_yields_between_nested_function_statements():
 
 
 def test_computation_yields_after_each_loop_iteration():
-    started = Runtime().start("value = 0\nwhile value < 2:\n  value = value + 1\nvalue")
+    started = Runtime().start("value = 0\nwhile value < 2:\n\tvalue = value + 1\nvalue")
     assert isinstance(started, Ok)
     computation = started.value
 
@@ -628,21 +628,21 @@ def test_option_values():
 
 def test_option_match_is_exhaustive_and_destructures_some():
     riz = Runtime()
-    source = "match Some(41):\n  Some(value): value + 1\n  None: 0"
+    source = "match Some(41):\n\tSome(value): value + 1\n\tNone: 0"
     assert riz.evaluate(source) == Ok(Integer(42))
-    source = "match None:\n  Some(value): value + 1\n  None: 0"
+    source = "match None:\n\tSome(value): value + 1\n\tNone: 0"
     assert riz.evaluate(source) == Ok(Integer(0))
 
 
 def test_option_match_case_order_is_irrelevant():
     riz = Runtime()
-    source = "match Some(42):\n  None: 0\n  Some(value): value"
+    source = "match Some(42):\n\tNone: 0\n\tSome(value): value"
     assert riz.evaluate(source) == Ok(Integer(42))
 
 
 def test_option_match_bindings_are_case_local():
     riz = Runtime()
-    source = "match Some(42):\n  Some(value): value\n  None: 0"
+    source = "match Some(42):\n\tSome(value): value\n\tNone: 0"
     assert riz.evaluate(source) == Ok(Integer(42))
     assert isinstance(riz.lookup("value"), Err)
 
@@ -652,8 +652,8 @@ def test_option_match_updates_preexisting_outer_bindings():
     source = (
         "answer = 0\n"
         "match Some(42):\n"
-        "  Some(value): answer = value\n"
-        "  None: answer = -1\n"
+        "\tSome(value): answer = value\n"
+        "\tNone: answer = -1\n"
         "answer"
     )
     assert riz.evaluate(source) == Ok(Integer(42))
@@ -665,8 +665,8 @@ def test_option_match_updates_from_none_and_widens_outer_types():
     source = (
         "number = 1\n"
         "match None:\n"
-        "  Some(value): number = value\n"
-        "  None: number = number / 2\n"
+        "\tSome(value): number = value\n"
+        "\tNone: number = number / 2\n"
         "number"
     )
     assert riz.evaluate(source) == Ok(Ratio(1, 2))
@@ -677,8 +677,8 @@ def test_option_pattern_shadowing_does_not_replace_outer_binding():
     source = (
         "value = 1\n"
         "match Some(42):\n"
-        "  Some(value): value\n"
-        "  None: 0\n"
+        "\tSome(value): value\n"
+        "\tNone: 0\n"
         "value"
     )
     assert riz.evaluate(source) == Ok(Integer(1))
@@ -687,10 +687,10 @@ def test_option_pattern_shadowing_does_not_replace_outer_binding():
 def test_option_match_requires_both_cases_and_compatible_results():
     riz = Runtime()
     invalid = (
-        "match Some(1):\n  Some(value): value",
-        "match Some(1):\n  Some(value): value\n  Some(other): other",
-        "match Some(1):\n  Some(value): value\n  None: True",
-        "match 1:\n  Some(value): value\n  None: 0",
+        "match Some(1):\n\tSome(value): value",
+        "match Some(1):\n\tSome(value): value\n\tSome(other): other",
+        "match Some(1):\n\tSome(value): value\n\tNone: True",
+        "match 1:\n\tSome(value): value\n\tNone: 0",
     )
     for source in invalid:
         assert isinstance(riz.evaluate(source), Err)
@@ -700,9 +700,9 @@ def test_option_match_participates_in_function_inference():
     riz = Runtime()
     source = (
         "fn default(option, fallback):\n"
-        "  match option:\n"
-        "    Some(value): value\n"
-        "    None: fallback"
+        "\tmatch option:\n"
+        "\t\tSome(value): value\n"
+        "\t\tNone: fallback"
     )
     assert riz.evaluate(source) == Ok(Unit())
     assert riz.evaluate("default(Some(42), 0)") == Ok(Integer(42))
@@ -720,12 +720,12 @@ def test_result_values():
 
 def test_result_match_is_exhaustive_and_destructures_payloads():
     riz = Runtime()
-    success = "match Ok(41):\n  Ok(value): value + 1\n  Err(error): 0"
+    success = "match Ok(41):\n\tOk(value): value + 1\n\tErr(error): 0"
     assert riz.evaluate(success) == Ok(Integer(42))
     failure = (
         'match Err((41, "missing")):\n'
-        "  Ok(value): value\n"
-        "  Err((code, message)): code + 1"
+        "\tOk(value): value\n"
+        "\tErr((code, message)): code + 1"
     )
     assert riz.evaluate(failure) == Ok(Integer(42))
 
@@ -734,9 +734,9 @@ def test_result_match_participates_in_function_inference():
     riz = Runtime()
     source = (
         "fn recover(result, fallback):\n"
-        "  match result:\n"
-        "    Ok(value): value\n"
-        "    Err(error): fallback"
+        "\tmatch result:\n"
+        "\t\tOk(value): value\n"
+        "\t\tErr(error): fallback"
     )
     assert riz.evaluate(source) == Ok(Unit())
     assert riz.evaluate("recover(Ok(42), 0)") == Ok(Integer(42))
@@ -747,9 +747,9 @@ def test_result_match_participates_in_function_inference():
 def test_result_and_option_cases_cannot_be_mixed():
     riz = Runtime()
     invalid = (
-        "match Ok(1):\n  Ok(value): value\n  None: 0",
-        "match Ok(1):\n  Ok(value): value",
-        'match Err("bad"):\n  Ok(value): value\n  Err: 0',
+        "match Ok(1):\n\tOk(value): value\n\tNone: 0",
+        "match Ok(1):\n\tOk(value): value",
+        'match Err("bad"):\n\tOk(value): value\n\tErr: 0',
     )
     for source in invalid:
         assert isinstance(riz.evaluate(source), Err)
@@ -760,8 +760,8 @@ def test_result_match_preserves_outer_binding_rules():
     source = (
         "answer = 0\n"
         'match Err("missing"):\n'
-        "  Ok(value): answer = value\n"
-        "  Err(error): answer = 42\n"
+        "\tOk(value): answer = value\n"
+        "\tErr(error): answer = 42\n"
         "answer"
     )
     assert riz.evaluate(source) == Ok(Integer(42))
@@ -785,7 +785,7 @@ def test_named_structural_destructuring():
 
 def test_named_destructuring_participates_in_function_inference():
     riz = Runtime()
-    source = "fn numerator_of(value):\n  {numerator} = value\n  numerator"
+    source = "fn numerator_of(value):\n\t{numerator} = value\n\tnumerator"
     assert riz.evaluate(source) == Ok(Unit())
     assert riz.evaluate("numerator_of(10/4)") == Ok(Integer(5))
     rejected = riz.evaluate("numerator_of(1)")
@@ -883,14 +883,14 @@ def test_python_operations_compose_through_explicit_result_matches():
     _import_python(riz)
     source = (
         'match python.import("math"):\n'
-        "  Ok(math):\n"
-        '    match math.attr("isqrt"):\n'
-        "      Ok(isqrt):\n"
-        "        match isqrt(1764):\n"
-        "          Ok(value): value.integer()\n"
-        "          Err(error): None\n"
-        "      Err(error): None\n"
-        "  Err(error): None"
+        "\tOk(math):\n"
+        '\t\tmatch math.attr("isqrt"):\n'
+        "\t\t\tOk(isqrt):\n"
+        "\t\t\t\tmatch isqrt(1764):\n"
+        "\t\t\t\t\tOk(value): value.integer()\n"
+        "\t\t\t\t\tErr(error): None\n"
+        "\t\t\tErr(error): None\n"
+        "\tErr(error): None"
     )
     assert riz.evaluate(source) == Ok(Some(Integer(42)))
 
@@ -1277,7 +1277,7 @@ def test_conditional_merges_a_modified_variable():
     _ = riz.evaluate("n = 5")
     # Both branches rebind the pre-existing n; afterward it's the taken value,
     # typed as the join of the two paths (Int here).
-    _ = riz.evaluate("if n > 0:\n  n = n + 1\nelse:\n  n = n - 1")
+    _ = riz.evaluate("if n > 0:\n\tn = n + 1\nelse:\n\tn = n - 1")
     assert _rendered(riz.evaluate("n")) == "6"
 
 
@@ -1285,7 +1285,7 @@ def test_conditional_merge_widens():
     riz = Runtime()
     _ = riz.evaluate("m = 6")
     # One branch makes m Rational, the other Int → the merge widens to Rational.
-    _ = riz.evaluate("if m > 0:\n  m = m / 2\nelse:\n  m = m * 2")
+    _ = riz.evaluate("if m > 0:\n\tm = m / 2\nelse:\n\tm = m * 2")
     assert _rendered(riz.evaluate("m")) == "3"  # 6/2, a whole ratio
 
 
@@ -1294,7 +1294,7 @@ def test_conditional_new_binding_stays_local():
     _ = riz.evaluate("c = True")
     # `temp` is introduced inside the branches (both of them), but new bindings
     # don't escape — only pre-existing variables merge.
-    _ = riz.evaluate("if c:\n  temp = 1\nelse:\n  temp = 2")
+    _ = riz.evaluate("if c:\n\ttemp = 1\nelse:\n\ttemp = 2")
     after = riz.evaluate("temp")
     assert isinstance(after, Err)
     assert isinstance(after.error, RizNameError)
@@ -1305,7 +1305,7 @@ def test_conditional_incompatible_merge_is_a_type_error():
     _ = riz.evaluate("n = 5")
     # One branch makes n a Bool, the other keeps it Int — no join, so it can't
     # be known at runtime which: a type error.
-    result = riz.evaluate("if n > 0:\n  n = True\nelse:\n  n = 0")
+    result = riz.evaluate("if n > 0:\n\tn = True\nelse:\n\tn = 0")
     assert isinstance(result, Err)
     assert isinstance(result.error, RizTypeError)
 
@@ -1314,14 +1314,14 @@ def test_while_with_block_body():
     riz = Runtime()
     # The accumulator loop: a multi-statement body updates two variables per
     # iteration (impossible with a single-expression body).
-    program = "i = 1\nsum = 0\nwhile i <= 5:\n  sum = sum + i\n  i = i + 1\nsum"
+    program = "i = 1\nsum = 0\nwhile i <= 5:\n\tsum = sum + i\n\ti = i + 1\nsum"
     assert _rendered(riz.evaluate(program)) == "15"
 
 
 def test_if_with_block_body():
     riz = Runtime()
     # A block branch evaluates to its last statement's value.
-    program = "x = 5\nif x > 0:\n  y = 1\n  y + 10\nelse:\n  0"
+    program = "x = 5\nif x > 0:\n\ty = 1\n\ty + 10\nelse:\n\t0"
     assert _rendered(riz.evaluate(program)) == "11"
 
 
@@ -1372,7 +1372,7 @@ def test_function_definition_and_call():
 
 def test_function_with_a_block_body():
     riz = Runtime()
-    assert _rendered(riz.evaluate("fn double(n):\n  n + n")) == "()"
+    assert _rendered(riz.evaluate("fn double(n):\n\tn + n")) == "()"
     assert _rendered(riz.evaluate("double(21)")) == "42"
 
 

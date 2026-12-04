@@ -13,6 +13,11 @@ Unreleased
 - Typed `for` loops over built-in iterators. Use `for line in text.lines()` to
   traverse a string lazily with LF, CRLF, and CR line endings.
 
+### Changed
+
+- Block indentation now requires literal tabs. Convert leading spaces in
+  existing blocks to tabs.
+
 [0.1] - 2026-10-17
 -----------------
 

@@ -67,8 +67,8 @@ def test_output_is_delivered_before_resuming_into_a_native_host_effect():
 def test_continuation_uses_riz_tokens_and_blank_line_finishes_block():
     session = Session()
     assert json.loads(session.start("fn half(n):", False))["status"] == "continuation"
-    assert json.loads(session.start("fn half(n):\n  n / 2", False))["status"] == "continuation"
-    assert json.loads(session.start("fn half(n):\n  n / 2\n", False))["status"] == "running"
+    assert json.loads(session.start("fn half(n):\n\tn / 2", False))["status"] == "continuation"
+    assert json.loads(session.start("fn half(n):\n\tn / 2\n", False))["status"] == "running"
     while json.loads(session.step())["status"] != "finished":
         pass
     assert run(session, "half(5)") == ("", "5/2", False)

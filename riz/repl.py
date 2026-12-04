@@ -7,21 +7,13 @@ the loop keeps reading indented lines until a blank one, then evaluates the lot.
 Run it with `python -m riz` (or `python -m riz.repl`).
 """
 
-import importlib
-
 from ._console import evaluate
 from .lex import ColonToken, lex
 from .result import Err, Ok
 from .runtime import Runtime
 from .unit import Unit
 
-try:  # readline, if present, enables REPL history and line editing as a side
-    _ = importlib.import_module("readline")  # effect — we don't reference it
-except ImportError:  # pragma: no cover
-    pass
-
-# Same width, so the continuation lines up under the prompt. Indentation is
-# spaces (not tabs), so there's no tab-stop grid to align to — the width is free.
+# Same width, so the continuation lines up under the prompt.
 _PROMPT = "riz> "
 _CONTINUATION = "...| "
 
@@ -73,6 +65,16 @@ def _read_block(opener: str) -> str | None:
 
 def repl() -> None:
     """Read an entry, evaluate it, print the result; repeat until EOF."""
+    try:
+        import readline
+    except ImportError:  # pragma: no cover
+        pass
+    else:
+        if readline.backend == "editline":
+            readline.parse_and_bind("bind ^I ed-insert")
+        else:
+            readline.parse_and_bind("tab: self-insert")
+
     runtime = Runtime()
     while True:
         try:
@@ -137,7 +139,7 @@ def test_opens_block():
 def test_render_a_multi_line_block():
     runtime = Runtime()
     # What a completed multi-line REPL entry becomes: one newline-joined source.
-    source = "i = 1\nsum = 0\nwhile i <= 5:\n  sum = sum + i\n  i = i + 1\nsum"
+    source = "i = 1\nsum = 0\nwhile i <= 5:\n\tsum = sum + i\n\ti = i + 1\nsum"
     assert render(source, runtime) == "15"
 
 

@@ -17,7 +17,7 @@ export class Input {
   private draft = "";
 
   insert(text: string) {
-    text = literal(text).replace(/\t/g, "  ");
+    text = literal(text);
     this.text = this.text.slice(0, this.cursor) + text + this.text.slice(this.cursor);
     this.cursor += text.length;
   }

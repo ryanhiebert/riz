@@ -44,7 +44,8 @@ test("block prompts use blank-line submission and definitions remain callable", 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status")).toHaveText("Continue the block, or press Run");
   await expect(transcript(page)).toContainText("...|");
-  await page.keyboard.type("  n / 2");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("n / 2");
   await page.keyboard.press("Enter");
   await expect(transcript(page)).toContainText("n / 2");
   await page.keyboard.press("Enter");
@@ -54,7 +55,7 @@ test("block prompts use blank-line submission and definitions remain callable", 
 });
 
 test("pasting never executes and nested prints arrive before the result", async ({ page }) => {
-  const source = 'fn inner(): print("héllo 🐍")\nfn outer(): inner()\nouter()\nprint("second")\n5 / 2\n';
+  const source = 'fn inner(): print("héllo 🐍")\nfn outer():\n\tinner()\nouter()\nprint("second")\n5 / 2\n';
   await paste(page, source);
   await expect(page.getByRole("status")).toHaveText("Ready");
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeDisabled();
@@ -84,11 +85,11 @@ test("errors recover and a failed entry does not define names", async ({ page })
 test("Python interoperability output keeps its order with Riz print", async ({ page }) => {
   await entry(page, 'print("first")\n'
     + 'match use.python.import("builtins"):\n'
-    + '  Ok(module):\n'
-    + '    match module.attr("print"):\n'
-    + '      Ok(write): write("second")\n'
-    + '      Err(error): Err(error)\n'
-    + '  Err(error): Err(error)\n'
+    + '\tOk(module):\n'
+    + '\t\tmatch module.attr("print"):\n'
+    + '\t\t\tOk(write): write("second")\n'
+    + '\t\t\tErr(error): Err(error)\n'
+    + '\tErr(error): Err(error)\n'
     + 'print("third")');
   await expect(transcript(page)).not.toContainText("error:");
   for (const text of ["first", "second", "third"]) {
@@ -172,11 +173,11 @@ test("long pasted entries and editing a joined emoji keep input intact", async (
 
 test("Reset remains available when a Python host call cannot yield", async ({ page }) => {
   const source = 'match use.python.import("builtins"):\n'
-    + '  Ok(module):\n'
-    + '    match module.attr("eval"):\n'
-    + '      Ok(evaluate): evaluate("sum(iter(int, 1))")\n'
-    + '      Err(error): Err(error)\n'
-    + '  Err(error): Err(error)';
+    + '\tOk(module):\n'
+    + '\t\tmatch module.attr("eval"):\n'
+    + '\t\t\tOk(evaluate): evaluate("sum(iter(int, 1))")\n'
+    + '\t\t\tErr(error): Err(error)\n'
+    + '\tErr(error): Err(error)';
   await paste(page, source);
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Running…");

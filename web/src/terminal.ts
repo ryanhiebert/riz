@@ -89,7 +89,6 @@ export class ShellTerminal {
           this.input.cursor = cursor;
           break;
         }
-        case "\t": this.input.insert("  "); break;
         default:
           if (data.startsWith("\x1b")) return;
           this.input.insert(data);
@@ -123,7 +122,8 @@ export class ShellTerminal {
   }
 
   commit(remember: boolean = true) {
-    const entry = this.input.text.split("\n").map((line, i) => `${i ? "...| " : "riz> "}${line}`).join("\n");
+    const entry = displayText(this.input.text)
+      .split("\n").map((line, i) => `${i ? "...| " : "riz> "}${line}`).join("\n");
     this.term.write(this.eraseInput() + entry + "\r\n");
     this.record(entry + "\n");
     this.drawn = null;

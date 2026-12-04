@@ -10,16 +10,16 @@ const reset = document.querySelector<HTMLButtonElement>("#reset")!;
 const examples = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-example]"));
 const sources: Record<string, string> = {
   ratio: "5 / 2",
-  function: "fn half(n):\n  n / 2\nhalf(5)",
+  function: "fn half(n):\n\tn / 2\nhalf(5)",
   python: 'match use.python.import("math"):\n'
-    + '  Ok(math):\n'
-    + '    match math.attr("isqrt"):\n'
-    + '      Ok(isqrt):\n'
-    + '        match isqrt(9):\n'
-    + '          Ok(value): value.integer()\n'
-    + '          Err(error): None\n'
-    + '      Err(error): None\n'
-    + '  Err(error): None',
+    + '\tOk(math):\n'
+    + '\t\tmatch math.attr("isqrt"):\n'
+    + '\t\t\tOk(isqrt):\n'
+    + '\t\t\t\tmatch isqrt(9):\n'
+    + '\t\t\t\t\tOk(value): value.integer()\n'
+    + '\t\t\t\t\tErr(error): None\n'
+    + '\t\t\tErr(error): None\n'
+    + '\tErr(error): None',
 };
 let worker: Worker;
 let ready = false;
