@@ -26,7 +26,7 @@ function publish(id: number, reply: Reply) {
   if (reply.output) send({ type: "output", id, text: reply.output });
   if (reply.status === "continuation") {
     active = null;
-    send({ type: "continuation", id });
+    send({ type: "continuation", id, indent: reply.text });
   } else if (reply.status === "finished") {
     active = null;
     send({ type: "finished", id, text: reply.text, error: reply.error });

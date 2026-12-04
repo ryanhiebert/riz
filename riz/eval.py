@@ -255,7 +255,10 @@ def evaluate(
             # div-by-zero, never fire), in the shared env so its changes to
             # pre-existing variables persist (new branch vars are type-gated out).
             branch = consequent if _truth(evaluated.value) else alternative
-            return (yield from evaluate(branch, env, functions))
+            if branch is None:
+                return Ok(Unit())
+            result = yield from evaluate(branch, env, functions)
+            return Ok(Unit()) if alternative is None and isinstance(result, Ok) else result
         case WhileLoop(condition, body):
             # The body runs in the shared env, so a rebind like `n = n * 2`
             # persists and the next condition check sees it (loop progresses).

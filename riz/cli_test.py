@@ -65,6 +65,50 @@ def test_no_file_opens_repl():
     assert result.stderr == ""
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="regression in the macOS terminal editor")
+def test_terminal_repl_automatically_indents():
+    import os
+    import pty
+    import select
+    from time import monotonic
+
+    master, terminal = pty.openpty()
+    try:
+        with subprocess.Popen(
+            ["riz"],
+            stdin=terminal, stdout=terminal, stderr=terminal,
+            env={**os.environ, "TERM": "xterm-256color", "TERM_PROGRAM": "Apple_Terminal"},
+        ) as shell:
+            output = b""
+
+            def expect(expected: bytes) -> None:
+                nonlocal output
+                deadline = monotonic() + 5
+                while expected not in output:
+                    readable, _, _ = select.select([master], [], [], max(0, deadline - monotonic()))
+                    assert readable, output
+                    chunk = os.read(master, 4096)
+                    assert chunk, output
+                    output += chunk
+                _, _, output = output.partition(expected)
+
+            try:
+                expect(b"riz> ")
+                for line in (b"fn answer():", b"while False:", b"0", b"\x7f(40 +", b"2)"):
+                    _ = os.write(master, line + b"\r")
+                    expect(b"...| ")
+                _ = os.write(master, b"\r")
+                expect(b"riz> ")
+                _ = os.write(master, b"answer()\r")
+                expect(b"42\r\n")
+            finally:
+                if shell.poll() is None:
+                    shell.kill()
+    finally:
+        os.close(master)
+        os.close(terminal)
+
+
 @pytest.mark.parametrize("command", [["riz"], [sys.executable, "-m", "riz"]])
 def test_script_prints_only_explicit_output(command: list[str], tmp_path: Path):
     script = tmp_path / "output.riz"

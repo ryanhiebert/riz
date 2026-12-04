@@ -205,6 +205,9 @@ returning Unit. There is no implicit string conversion. Blank
 files are a successful no-op. Errors go to stderr and produce a nonzero exit
 status. `uv run python -m riz example.riz` works too.
 
+An `if` without `else` runs its body when the condition is true and evaluates
+to `()` (`Unit`) either way. An `if` with `else` yields the chosen branch's value.
+
 Use `for` to read the lines of a string one at a time.
 
 ```riz
@@ -222,6 +225,10 @@ Run the interpreter shell with:
 uv run riz
 ```
 
+The interactive shell indents automatically after a block opener or an open
+parenthesis. Use Backspace to remove a tab. Submit a blank line to run a block,
+or press Enter after closing the parentheses to run a parenthesized expression.
+
 The built-in `use.aoc2026` module contains temporary APIs for Advent of Code
 2026. Its exports may change or be removed as permanent APIs take shape.
 
@@ -232,6 +239,8 @@ use.aoc2026.parse_integer("-42")
 `parse_integer` returns `Ok(Integer)` or `Err(String)`. It accepts an optional
 `+` or `-` followed by Unicode decimal digits. Surrounding whitespace is
 invalid input.
+`use.aoc2026.format_integer(value)` returns the exact decimal representation
+of an `Integer` as a `String`, ready for `print`.
 
 `use.aoc2026.int_map()` creates an empty immutable map of integer keys to
 integer values. `counts.get(key)` returns `Some(value)` or `None`.

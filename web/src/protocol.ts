@@ -8,7 +8,7 @@ export type Event =
   | { type: "loading"; text: string }
   | { type: "ready" }
   | { type: "accepted"; id: number }
-  | { type: "continuation"; id: number }
+  | { type: "continuation"; id: number; indent: string }
   | { type: "output"; id: number; text: string }
   | { type: "finished"; id: number; text: string; error: boolean }
   | { type: "stopped"; id: number }

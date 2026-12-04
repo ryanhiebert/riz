@@ -84,7 +84,7 @@ function start() {
     active = null;
     if (event.type === "continuation") {
       status.textContent = "Continue the block, or press Run";
-      shell.continuation();
+      shell.continuation(event.indent);
     } else {
       if (event.type === "finished") {
         if (event.text) shell.write(event.text + "\n");

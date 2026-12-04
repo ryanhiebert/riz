@@ -66,14 +66,28 @@ def test_output_is_delivered_before_resuming_into_a_native_host_effect():
 
 def test_continuation_uses_riz_tokens_and_blank_line_finishes_block():
     session = Session()
-    assert json.loads(session.start("fn half(n):", False))["status"] == "continuation"
-    assert json.loads(session.start("fn half(n):\n\tn / 2", False))["status"] == "continuation"
-    assert json.loads(session.start("fn half(n):\n\tn / 2\n", False))["status"] == "running"
+    first = cast(Reply, json.loads(session.start("fn half(n):", False)))
+    assert (first["status"], first["text"]) == ("continuation", "\t")
+    nested = cast(Reply, json.loads(session.start("fn half(n):\n\twhile False:", False)))
+    assert (nested["status"], nested["text"]) == ("continuation", "\t\t")
+    next_line = cast(Reply, json.loads(session.start("fn half(n):\n\tn / 2", False)))
+    assert (next_line["status"], next_line["text"]) == ("continuation", "\t")
+    assert json.loads(session.start("fn half(n):\n\tn / 2\n\t", False))["status"] == "running"
     while json.loads(session.step())["status"] != "finished":
         pass
     assert run(session, "half(5)") == ("", "5/2", False)
     assert json.loads(session.start('\":\"', False))["status"] == "running"
     session.stop()
+
+
+def test_parenthesized_entry_continues_until_it_closes():
+    session = Session()
+    for source in ("(20 +", "(20 +\n\t", "(20 +\n\t20 +"):
+        result = cast(Reply, json.loads(session.start(source, False)))
+        assert (result["status"], result["text"]) == ("continuation", "\t")
+    assert json.loads(session.start("(20 +\n\t22)", False))["status"] == "running"
+    result = cast(Reply, json.loads(session.step()))
+    assert (result["status"], result["text"]) == ("finished", "42")
 
 
 def test_stop_discards_unfinished_bindings_and_preserves_previous_entries():

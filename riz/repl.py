@@ -1,14 +1,17 @@
 """A thin read-eval-print loop over the Riz runtime.
 
 Each entry is parsed and evaluated as its own complete program, and its value is
-printed. A line that opens a block (ends with `:`) starts a multi-line entry:
-the loop keeps reading indented lines until a blank one, then evaluates the lot.
+printed. A block is submitted with a blank line. A parenthesized expression can
+continue until its closing parenthesis.
 
 Run it with `python -m riz` (or `python -m riz.repl`).
 """
 
+from collections.abc import Callable
+import sys
+
 from ._console import evaluate
-from .lex import ColonToken, lex
+from .lex import ColonToken, LeftParenthesisToken, RightParenthesisToken, lex
 from .result import Err, Ok
 from .runtime import Runtime
 from .unit import Unit
@@ -36,49 +39,90 @@ def render(source: str, runtime: Runtime) -> str | None:
             return f"error: {type(error).__name__}"
 
 
-def _opens_block(source: str) -> bool:
-    """True if a line opens a block — it ends with `:`, so a body must follow."""
-    tokens = lex(source)
-    return bool(tokens) and isinstance(tokens[-1], ColonToken)
+def continuation_indent(source: str) -> str | None:
+    """Return the tabs to insert after Enter, or None to submit the entry."""
+    depth = 0
+    in_block = False
+    logical_indent = ""
+    next_indent = ""
+    lines = source.split("\n")
+    for line in lines:
+        if not line.strip():
+            continue
+        body = line.lstrip("\t")
+        indent = line[:len(line) - len(body)]
+        previous_depth = depth
+        if previous_depth == 0:
+            logical_indent = indent
+        tokens = lex(body.lstrip(" "))
+        for token in tokens:
+            if isinstance(token, LeftParenthesisToken):
+                depth += 1
+            elif isinstance(token, RightParenthesisToken):
+                depth = max(0, depth - 1)
+        if depth:
+            next_indent = indent + "\t" if depth > previous_depth else indent
+        elif tokens and isinstance(tokens[-1], ColonToken):
+            in_block = True
+            next_indent = logical_indent + "\t"
+        else:
+            next_indent = logical_indent
+    if depth or (in_block and lines[-1].strip()):
+        return next_indent
+    return None
 
 
-def _read_block(opener: str) -> str | None:
-    """Collect an indented block's lines until a blank line; join into one source.
+def _entry_reader() -> Callable[[], str]:
+    def read_line(prompt: str, indent: str) -> str:
+        del indent
+        return input(prompt)
 
-    Returns `None` if the entry is abandoned (Ctrl-C).
-    """
-    lines = [opener]
-    while True:
+    if sys.stdin.isatty() and sys.stdout.isatty():
         try:
-            line = input(_CONTINUATION)
-        except EOFError:  # Ctrl-D ends the block with what's been entered so far.
-            print()
-            break
-        except KeyboardInterrupt:  # Ctrl-C abandons the whole entry.
-            print()
-            return None
-        if not line.strip():  # a blank line ends the block
-            break
-        lines.append(line)
-    return "\n".join(lines)
+            import readline
+        except ImportError:  # pragma: no cover
+            pass
+        else:
+            if readline.backend == "editline":
+                try:
+                    from ._repl_editor import make_reader
+
+                    return make_reader(_PROMPT, _CONTINUATION, continuation_indent)
+                except (ImportError, OSError, RuntimeError, AttributeError):
+                    # Some CPython builds or terminals cannot use this editor.
+                    readline.parse_and_bind("bind ^I ed-insert")
+            else:
+                readline.parse_and_bind("tab: self-insert")
+
+                def read_with_prefill(prompt: str, indent: str) -> str:
+                    readline.set_startup_hook(lambda: readline.insert_text(indent))
+                    try:
+                        return input(prompt)
+                    finally:
+                        readline.set_startup_hook(None)
+
+                read_line = read_with_prefill
+
+    def read_entry() -> str:
+        source = read_line(_PROMPT, "")
+        while (indent := continuation_indent(source)) is not None:
+            try:
+                source += "\n" + read_line(_CONTINUATION, indent)
+            except EOFError:
+                print()
+                break
+        return source
+
+    return read_entry
 
 
 def repl() -> None:
     """Read an entry, evaluate it, print the result; repeat until EOF."""
-    try:
-        import readline
-    except ImportError:  # pragma: no cover
-        pass
-    else:
-        if readline.backend == "editline":
-            readline.parse_and_bind("bind ^I ed-insert")
-        else:
-            readline.parse_and_bind("tab: self-insert")
-
+    read_entry = _entry_reader()
     runtime = Runtime()
     while True:
         try:
-            source = input(_PROMPT)
+            source = read_entry()
         except EOFError:  # Ctrl-D: leave the REPL.
             print()
             return
@@ -87,11 +131,6 @@ def repl() -> None:
             continue
         if source == "exit":  # a bare `exit` at the top level leaves the REPL
             return
-        if _opens_block(source):
-            block = _read_block(source)
-            if block is None:  # the entry was abandoned
-                continue
-            source = block
         rendered = render(source, runtime)
         if rendered is not None:
             print(rendered)
@@ -126,14 +165,21 @@ def test_render_binding_is_silent_then_usable():
     assert render("x + x", runtime) == "3"  # ...but the name carries across calls
 
 
-def test_opens_block():
-    # A line ending in `:` opens a block and needs an indented body to follow.
-    assert _opens_block("while i <= 5:")
-    assert _opens_block("if c:")
-    assert _opens_block("else:")
-    assert not _opens_block("2 + 3")
-    assert not _opens_block("if c: a else: b")  # inline form is complete
-    assert not _opens_block("")
+def test_continuation_indent():
+    assert continuation_indent("fn f():") == "\t"
+    assert continuation_indent("fn f():\n\twhile True:") == "\t\t"
+    assert continuation_indent('fn f():\n\tprint(":(")') == "\t"
+    assert continuation_indent("fn f():\n\t42\n\t") is None
+    assert continuation_indent("if True: 1 else: 0") is None
+    assert continuation_indent('":("') is None
+
+
+def test_parenthesis_continuation_indent():
+    assert continuation_indent("(1 +") == "\t"
+    assert continuation_indent("(1 +\n") == "\t"
+    assert continuation_indent("(1 +\n\t2)") is None
+    assert continuation_indent("fn f(\n\tn\n\t):") == "\t"
+    assert continuation_indent("fn f():\n\t(1 +\n\t\t2)") == "\t"
 
 
 def test_render_a_multi_line_block():

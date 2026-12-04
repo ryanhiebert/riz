@@ -44,9 +44,16 @@ test("block prompts use blank-line submission and definitions remain callable", 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("status")).toHaveText("Continue the block, or press Run");
   await expect(transcript(page)).toContainText("...|");
-  await page.keyboard.press("Tab");
+  await page.keyboard.type("while False:");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Continue the block, or press Run");
+  await page.keyboard.type("0");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Continue the block, or press Run");
+  await page.keyboard.press("Backspace");
   await page.keyboard.type("n / 2");
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Continue the block, or press Run");
   await expect(transcript(page)).toContainText("n / 2");
   await page.keyboard.press("Enter");
   await ready(page);

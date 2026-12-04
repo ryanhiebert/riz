@@ -1052,7 +1052,8 @@ def test_parse_errors():
         "1 = 2",  # a non-name on the left of a binding
         "x = = 3",  # nothing to bind on the right
         "if True 1 else 2",  # conditional missing its colons
-        "if True: 1",  # conditional missing its else branch
+        "if True:",  # conditional missing its body
+        "if True: 1 else:",  # explicit else missing its body
         "else: 1",  # 'else' with no matching 'if'
         "while True 5",  # while missing its colon
         "while True:",  # while missing its body
@@ -1224,11 +1225,31 @@ def test_conditional_is_lazy():
     assert _rendered(riz.evaluate("if False: 1/0 else: 2/1")) == "2"
 
 
+def test_conditional_without_else_yields_unit():
+    riz = Runtime()
+    assert riz.evaluate("if True: 42") == Ok(Unit())
+    assert riz.evaluate("if False: 1/0") == Ok(Unit())
+    failed = riz.evaluate("if True: 1/0")
+    assert isinstance(failed, Err)
+    assert isinstance(failed.error, RizDivisionByZeroError)
+
+
+def test_conditional_without_else_updates_outer_bindings():
+    riz = Runtime()
+    assert _rendered(riz.evaluate("n = 1\nif True:\n\tn = 2\n\tn + 10\nn")) == "2"
+    assert _rendered(riz.evaluate("if False: n = 3\nn")) == "2"
+    assert _rendered(riz.evaluate("if True: if False: n = 3 else: n = 4\nn")) == "4"
+    assert _rendered(riz.evaluate("if False:\n\tif True:\n\t\tn = 5\nelse:\n\tn = 6\nn")) == "6"
+
+
 def test_conditional_type_errors():
     riz = Runtime()
     for bad in (
         "if 1: 2 else: 3",  # non-boolean condition
         "if True: 1 else: True",  # branches disagree: Int vs Bool, no widening
+        "if 1: 2",
+        "if False: 1 + True",
+        "1 + (if True: 2)",
     ):
         result = riz.evaluate(bad)
         assert isinstance(result, Err), f"{bad!r} should be an error, got {result!r}"

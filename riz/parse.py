@@ -153,14 +153,13 @@ class Not:
     operand: Expr
 
 
-# A conditional `if c: a else: b` — an expression yielding the taken branch's
-# value. Both branches must share a type (the checker's rule); eval runs only
-# the branch the condition selects.
+# A conditional yields the chosen branch's value when it has an `else`.
+# Without an `else`, it evaluates to Unit and runs the body for effect.
 @dataclass(frozen=True)
 class Conditional:
     condition: Expr
     consequent: Expr
-    alternative: Expr
+    alternative: Expr | None
 
 
 # A loop `while c: body` — an expression of type Unit; the body runs for effect
@@ -536,7 +535,7 @@ class _Parser:
         return Ok(Function(name.name, ProductPattern(tuple(parameters)), body.value))
 
     def _conditional(self) -> Result[Expr]:
-        # `if` already consumed. Parse `<cond> : <consequent> else : <alt>`.
+        # `if` already consumed. Parse `<cond> : <consequent> [else : <alt>]`.
         # Each part is a full expression; the condition stops at the `:` (which
         # isn't an operator), and the consequent stops at the `else` keyword.
         condition = self.expression(0)
@@ -550,7 +549,7 @@ class _Parser:
             return consequent
         keyword = self.peek()
         if not (isinstance(keyword, IdentifierToken) and keyword.name == "else"):
-            return Err(RizParseError())
+            return Ok(Conditional(condition.value, consequent.value, None))
         self.position += 1
         if not isinstance(self.peek(), ColonToken):
             return Err(RizParseError())

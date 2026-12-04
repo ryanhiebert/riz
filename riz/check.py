@@ -400,7 +400,7 @@ def _check(node: Expr, env: dict[str, RizType], state: _State) -> Result[RizType
             then_type = _check(consequent, then_env, state)
             if isinstance(then_type, Err):
                 return then_type
-            else_type = _check(alternative, else_env, state)
+            else_type = Ok(_U) if alternative is None else _check(alternative, else_env, state)
             if isinstance(else_type, Err):
                 return else_type
             for variable in list(env):
@@ -408,6 +408,8 @@ def _check(node: Expr, env: dict[str, RizType], state: _State) -> Result[RizType
                 if joined is None:
                     return Err(RizTypeError())
                 env[variable] = joined
+            if alternative is None:
+                return Ok(_U)
             joined = _join_types(then_type.value, else_type.value, state)
             return Err(RizTypeError()) if joined is None else Ok(joined)
         case WhileLoop(condition, body):

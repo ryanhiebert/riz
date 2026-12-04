@@ -1,0 +1,62 @@
+{aoc2026} = use
+
+fn count_ids(text):
+	counts = aoc2026.int_map()
+	problem = None
+	for line in text.lines():
+		match aoc2026.parse_integer(line):
+			Ok(id):
+				previous = match counts.get(id):
+					Some(count): count
+					None: 0
+				counts = counts.with_entry(id, previous + 1)
+			Err(message): problem = Some(message)
+	match problem:
+		Some(message): Err(message)
+		None: Ok(counts)
+
+fn more_frequent(candidate, current): candidate > current
+fn less_frequent(candidate, current): candidate < current
+
+fn three_ranked_ids(counts, ranks_before):
+	remaining = counts
+	(first, second, third) = (0, 0, 0)
+	selected = 0
+	tied = False
+	enough = True
+	while selected < 3 & enough:
+		best_id = 0
+		best_count = 0
+		tied = False
+		for entry in remaining.entries():
+			(id, count) = entry
+			if count > 0:
+				if best_count == 0 | ranks_before(count, best_count):
+					best_id = id
+					best_count = count
+					tied = False
+				else:
+					if count == best_count: tied = True
+		if best_count == 0: enough = False else:
+			(first, second, third) = (second, third, best_id)
+			remaining = remaining.with_entry(best_id, 0)
+			selected = selected + 1
+	if enough:
+		if tied: Err("frequencies are tied at the cutoff") else: Ok((first, second, third))
+	else: Err("expected at least three distinct IDs")
+
+fn print_answer(counts, ranks_before):
+	match three_ranked_ids(counts, ranks_before):
+		Ok(ids):
+			(first, second, third) = ids
+			print(aoc2026.format_integer(first * second * third))
+		Err(message): print(message)
+
+match aoc2026.read_file("input.txt"):
+	Ok(text):
+		match count_ids(text):
+			Ok(counts):
+				print_answer(counts, more_frequent)
+				print_answer(counts, less_frequent)
+			Err(message): print(message)
+	Err(message): print(message)

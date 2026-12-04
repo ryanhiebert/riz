@@ -10,7 +10,7 @@ from typing import TypedDict, final
 
 import riz
 from riz._aoc2026 import ReadFileRequest
-from riz.lex import ColonToken, lex
+from riz.repl import continuation_indent
 
 
 class Reply(TypedDict):
@@ -35,10 +35,8 @@ class Session:
     def start(self, source: str, force: bool = True) -> str:
         if self.computation is not None:
             raise RuntimeError("an entry is already running")
-        if not force and source.split("\n")[-1].strip():
-            tokens = lex(source)
-            if "\n" in source or (tokens and isinstance(tokens[-1], ColonToken)):
-                return reply("continuation")
+        if not force and (indent := continuation_indent(source)) is not None:
+            return reply("continuation", text=indent)
         if not source.strip():
             return reply("finished")
         started = self.runtime.start(source)

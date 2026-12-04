@@ -108,9 +108,9 @@ export class ShellTerminal {
     this.onSubmit(this.input.text, force);
   }
 
-  continuation() {
+  continuation(indent: string) {
     this.input.cursor = this.input.text.length;
-    this.input.insert("\n");
+    this.input.insert("\n" + indent);
     this.prompt();
   }
 
